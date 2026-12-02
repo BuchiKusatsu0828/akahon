@@ -490,7 +490,7 @@ function init() {
   document.getElementById('fDate').value = today;
 
   var y = Number(today.slice(0, 4));
-  fill('fYear', range(y, y - 11).map(String));
+  fill('fYear', range(y, 2000).map(String));   // 今年度から2000年度まで
   fill('fSubject', SUBJECTS);
 
   document.getElementById('sName').value = DATA.name;
@@ -636,7 +636,9 @@ function readParts() {
 function partTotals(parts) {
   var n = parts.length;
   var allScore = n > 0 && parts.every(function (p) { return p.score !== null && p.score !== undefined; });
-  var allFull = allScore && parts.every(function (p) { return p.full !== null && p.full !== undefined && p.full > 0; });
+  var allFull = allScore && parts.every(function (p) {
+    return p.full !== null && p.full !== undefined && p.full > 0 && p.score <= p.full;
+  });
   var sumS = allScore ? parts.reduce(function (a, p) { return a + p.score; }, 0) : null;
   var sumF = allFull ? parts.reduce(function (a, p) { return a + p.full; }, 0) : null;
 
@@ -662,6 +664,11 @@ function drawPartSum() {
   if (!el) return;
   var parts = readParts();
   if (!parts.length) { el.innerHTML = '<small>科目を選んで、結果を入れてください。</small>'; return; }
+  var over = overParts(parts);
+  if (over.length) {
+    el.innerHTML = '<small>得点が満点より大きくなっています（' + esc(over.join('・')) + '）。満点を最後まで入れてください。</small>';
+    return;
+  }
   var t = partTotals(parts);
   if (t.pct === null) {
     el.innerHTML = '<small>すべての科目に正解率が入ると、全体の正解率が出ます。</small>';
@@ -670,6 +677,13 @@ function drawPartSum() {
   el.innerHTML = '全体 <b>' + t.pct + '%</b>'
     + (t.full !== null ? '　合計 ' + t.score + ' / ' + t.full + '点' : (t.score !== null ? '　合計 ' + t.score + '点' : ''))
     + '<br><small>' + (t.basis === 'score' ? '得点の合計から計算しています' : '各科目の正解率の平均です') + '</small>';
+}
+
+function overParts(parts) {
+  return parts.filter(function (p) {
+    return p.score !== null && p.score !== undefined && p.full !== null && p.full !== undefined
+        && p.full > 0 && p.score > p.full;
+  }).map(function (p) { return p.subject || '科目未選択'; });
 }
 
 function partLabel(p) {
@@ -697,7 +711,8 @@ document.getElementById('parts').addEventListener('input', function (e) {
     var sc = num(row.querySelector('.pScore').value);
     var fu = num(row.querySelector('.pFull').value);
     if (sc !== null && fu !== null && fu > 0) {
-      row.querySelector('.pPct').value = Math.round(sc / fu * 1000) / 10;
+      // 満点を打っている途中（得点より小さい間）は計算しない
+      row.querySelector('.pPct').value = (sc <= fu) ? Math.round(sc / fu * 1000) / 10 : '';
     }
   }
   drawPartSum();
@@ -829,6 +844,7 @@ function save() {
       if (!parts.length) { flash('ng', '科目ごとの結果を1つ以上入れてください。'); return; }
       for (var k = 0; k < parts.length; k++) {
         if (!parts[k].subject) { flash('ng', '科目を選んでいない行があります。'); return; }
+        if (overParts([parts[k]]).length) { flash('ng', parts[k].subject + 'の得点が満点を超えています。'); return; }
         var c = parts[k].correct;
         if (c === null || c < 0 || c > 100) { flash('ng', parts[k].subject + 'の正解率を0〜100で入れてください。'); return; }
       }
